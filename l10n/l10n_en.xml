@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8" standalone="no" ?>
+<l10n>
+    <texts>
+        <text name="ss_search_label" text="Search:" />
+        <text name="ss_clear_button" text="Clear" />
+    </texts>
+</l10n>

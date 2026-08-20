@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8" standalone="no" ?>
+<modDesc descVersion="111">
+    <author>[FD]Nalathan</author>
+    <version>1.0.0.0</version>
+    <iconFilename>icon_SettingsSearch.dds</iconFilename>
+
+    <title>
+        <en>Settings Search</en>
+        <de>Einstellungssuche</de>
+        <fr>Recherche Paramètres</fr>
+    </title>
+
+    <description>
+        <en><![CDATA[Search across every tab in the settings menu: Game, Graphics, Audio, Controls, Additional, Accessibility, and whatever other mods add. Jump to a tab and type, or search first and see which tab the result is hiding in. One exception: for AutoDrive and Courseplay, searching for "AD" or "CP" won't find anything. You need to know the actual setting name.]]></en>
+        <de><![CDATA[Sucht in allen Reitern des Einstellungsmenüs: Spiel, Grafik, Audio, Steuerung, Zusätzliche Einstellungen, Barrierefreiheit und was andere Mods sonst noch reinpacken. Einfach auf den gewünschten Reiter gehen und tippen, oder umgekehrt erst suchen und schauen, in welchem Reiter der Treffer steckt. Eine Ausnahme: Bei AutoDrive und Courseplay bringt die Suche nach "AD" oder "CP" nichts. Da muss man den tatsächlichen Einstellungsnamen kennen.]]></de>
+        <fr><![CDATA[Recherche dans tous les onglets du menu des paramètres : Jeu, Graphismes, Audio, Commandes, Paramètres supplémentaires, Accessibilité et tout ce que d'autres mods y ajoutent. Allez sur un onglet et tapez, ou cherchez d'abord et regardez dans quel onglet se cache le résultat. Une exception : pour AutoDrive et Courseplay, chercher "AD" ou "CP" ne donnera rien. Il faut connaître le nom réel du réglage.]]></fr>
+    </description>
+
+    <multiplayer supported="true" />
+
+    <extraSourceFiles>
+        <sourceFile filename="scripts/SettingsSearchBar.lua" />
+        <sourceFile filename="scripts/SettingsSearch.lua" />
+    </extraSourceFiles>
+
+    <l10n filenamePrefix="l10n/l10n" />
+</modDesc>

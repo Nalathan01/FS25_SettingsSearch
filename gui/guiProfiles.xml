@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8" standalone="no" ?>
+<GUIProfiles>
+    <Profile name="ssSearchBox" extends="baseReference" with="anchorTopRight">
+        <position value="-50px -96px" />
+        <size value="560px 40px" />
+    </Profile>
+    <Profile name="ssSearchLabel" extends="baseReference" with="anchorMiddleLeft">
+        <position value="0px 0px" />
+        <size value="85px 40px" />
+        <textSize value="16px" />
+        <textBold value="true" />
+        <textUpperCase value="true" />
+        <textColor value="$preset_colorWhite_50" />
+        <textAlignment value="left" />
+    </Profile>
+    <Profile name="ssSearchInput" extends="fs25_textInput" with="anchorMiddleLeft">
+        <position value="90px 0px" />
+        <size value="364px 40px" />
+        <textBold value="true" />
+        <maxInputTextWidth value="310px" />
+    </Profile>
+    <Profile name="ssClearButton" extends="buttonBack" with="anchorMiddleLeft">
+        <position value="470px 0px" />
+        <size value="90px 40px" />
+        <textSize value="14px" />
+    </Profile>
+</GUIProfiles>
