@@ -344,6 +344,17 @@ local function findControlsList(container)
 end
 
 
+local function getGroupSearchNames(group)
+    local displayName = tostring(group.name or "")
+    if string.sub(displayName, 1, 6) == "$l10n_" and g_i18n ~= nil then
+        displayName = g_i18n:convertText(displayName)
+    end
+
+    local acronym = string.gsub(displayName, "[^%u]", "")
+    return string.lower(displayName), string.lower(acronym)
+end
+
+
 function SettingsSearch:filterControlsPage(page)
     if self.controlsList == nil then
         self.controlsSearchedPages = self.controlsSearchedPages or {}
@@ -391,8 +402,8 @@ function SettingsSearch:filterControlsPage(page)
 
     local filtered = {}
     for _, group in ipairs(self.controlsOriginalData) do
-        local groupName = string.lower(tostring(group.name or ""))
-        local groupMatches = string.find(groupName, search, 1, true) ~= nil
+        local groupName, groupAcronym = getGroupSearchNames(group)
+        local groupMatches = string.find(groupName, search, 1, true) ~= nil or (string.len(groupAcronym) >= 2 and groupAcronym == search)
 
         local matchedActions = {}
         for _, action in ipairs(group) do

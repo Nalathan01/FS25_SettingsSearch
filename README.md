@@ -7,7 +7,7 @@ The settings menu in Farming Simulator 25 has a lot of tabs, and even more rows 
 - Live search field shown on every settings tab: Game, Graphics, Audio, Controls, Additional, Accessibility, and anything other mods add
 - Go to a tab and search, or search first and see which tab the match is hiding in
 - Also filters the keybinding list on the Controls tab, not just the static option rows
-- For AutoDrive and Courseplay entries, search by the actual setting name. "AD" or "CP" won't match anything
+- In the Controls tab you can also search for a category or mod name, or a short form like "AD" for AutoDrive and "CP" for Courseplay, to see all of its key bindings at once
 - Multiplayer supported
 
 ## Feedback
