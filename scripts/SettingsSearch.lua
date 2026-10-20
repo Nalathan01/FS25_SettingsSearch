@@ -18,6 +18,8 @@ function SettingsSearch.new()
     self.controlsOriginalData = nil
     self.controlsSearchedPages = nil
 
+    self.baselineGeneration = 0
+
     return self
 end
 
@@ -55,13 +57,14 @@ function SettingsSearch:onSettingsFrameOpen(settingsFrame)
         return
     end
 
+    self.baselineGeneration = self.baselineGeneration + 1
+
     if self.searchBar == nil then
-        local ok, err = pcall(function()
-            self:createSearchBar(settingsFrame)
-        end)
-        if not ok then
-            Logging.error("%s Suchleiste konnte nicht erstellt werden: %s", SettingsSearch.LOG_PREFIX, tostring(err))
-        end
+        self:createSearchBar(settingsFrame)
+    end
+
+    if self.searchBar ~= nil then
+        self:installEscOverride(self.searchBar)
     end
 
     self:clearSearch()
@@ -91,7 +94,64 @@ function SettingsSearch:createSearchBar(settingsFrame)
     bar.searchInput.forceFocus = false
 
     self:attachSearchBar(settingsFrame, bar)
+    self:installEscOverride(bar)
     self.searchBar = bar
+end
+
+
+function SettingsSearch:installEscOverride(bar)
+    local searchInput = bar.searchInput
+    if searchInput == nil or searchInput.ssEscOverrideInstalled then
+        return
+    end
+    searchInput.ssEscOverrideInstalled = true
+
+    local mod = self
+
+    local function handleEsc(input)
+        if input.ssEscConsumedForThisPress then
+            return
+        end
+        input.ssEscConsumedForThisPress = true
+
+        if mod.searchText ~= "" then
+            mod:clearSearch()
+            return
+        end
+        if input.isCapturingInput then
+            input:setCaptureInput(false)
+        end
+        if input.forcePressed then
+            input:setForcePressed(false)
+        end
+        g_gui:showGui("")
+    end
+
+    if searchInput.inputEvent ~= nil then
+        local originalInputEvent = searchInput.inputEvent
+        searchInput.inputEvent = function(input, action, value, eventUsed)
+            if action == InputAction.MENU_BACK or action == InputAction.MENU_CANCEL then
+                handleEsc(input)
+                return true
+            end
+            return originalInputEvent(input, action, value, eventUsed)
+        end
+    end
+
+    if searchInput.keyEvent ~= nil then
+        local originalKeyEvent = searchInput.keyEvent
+        searchInput.keyEvent = function(input, unicode, sym, modifier, isDown, eventUsed)
+            if sym == Input.KEY_esc then
+                if isDown then
+                    input.ssEscConsumedForThisPress = false
+                else
+                    handleEsc(input)
+                    return true
+                end
+            end
+            return originalKeyEvent(input, unicode, sym, modifier, isDown, eventUsed)
+        end
+    end
 end
 
 
@@ -149,8 +209,8 @@ end
 
 local function getElementText(element)
     if element.getText ~= nil then
-        local ok, text = pcall(element.getText, element)
-        if ok and text ~= nil and text ~= "" then
+        local text = element:getText()
+        if text ~= nil and text ~= "" then
             return text
         end
     end
@@ -182,18 +242,32 @@ function SettingsSearch:filterPage(page)
     local layoutsToInvalidate = {}
     local currentHeader = nil
     local headerHasVisibleRow = {}
+    local unrecognizedByHeader = {}
+    local generation = self.baselineGeneration
+
+    local function getBaselineVisible(child)
+        if child.ssBaselineGeneration ~= generation then
+            child.ssBaselineVisible = child.visible
+            child.ssBaselineGeneration = generation
+        end
+        return child.ssBaselineVisible
+    end
 
     local function walk(container)
         if container.elements == nil then
-            return
+            return false
         end
+        local foundRecognized = false
         for _, child in pairs(container.elements) do
             if child.name == "sectionHeader" then
                 currentHeader = child
                 if headerHasVisibleRow[child] == nil then
                     headerHasVisibleRow[child] = false
                 end
+                foundRecognized = true
             elseif isRowCandidate(child) then
+                local wasVisible = getBaselineVisible(child)
+
                 local matches = true
                 if search ~= "" then
                     local parts = {}
@@ -201,7 +275,7 @@ function SettingsSearch:filterPage(page)
                     matches = string.find(string.lower(table.concat(parts, " ")), search, 1, true) ~= nil
                 end
 
-                child:setVisible(matches)
+                child:setVisible(matches and wasVisible)
 
                 if matches and currentHeader ~= nil then
                     headerHasVisibleRow[currentHeader] = true
@@ -209,21 +283,45 @@ function SettingsSearch:filterPage(page)
                 if child.parent ~= nil then
                     layoutsToInvalidate[child.parent] = true
                 end
+                foundRecognized = true
             else
-                walk(child)
+                local childHadRecognized = walk(child)
+                if childHadRecognized then
+                    foundRecognized = true
+                elseif currentHeader ~= nil then
+                    local list = unrecognizedByHeader[currentHeader]
+                    if list == nil then
+                        list = {}
+                        unrecognizedByHeader[currentHeader] = list
+                    end
+                    table.insert(list, child)
+                end
             end
         end
+        return foundRecognized
     end
 
     walk(page)
 
     for header, hasVisibleRow in pairs(headerHasVisibleRow) do
-        header:setVisible(search == "" or hasVisibleRow)
+        local headerVisible = search == "" or hasVisibleRow
+        header:setVisible(headerVisible)
+
+        local unrecognized = unrecognizedByHeader[header]
+        if unrecognized ~= nil then
+            for _, child in ipairs(unrecognized) do
+                local wasVisible = getBaselineVisible(child)
+                child:setVisible(headerVisible and wasVisible)
+                if child.parent ~= nil then
+                    layoutsToInvalidate[child.parent] = true
+                end
+            end
+        end
     end
 
     for layout in pairs(layoutsToInvalidate) do
         if layout.invalidateLayout ~= nil then
-            pcall(function() layout:invalidateLayout() end)
+            layout:invalidateLayout()
         end
     end
 end
@@ -271,21 +369,40 @@ function SettingsSearch:filterControlsPage(page)
     local dataSource = self.controlsList.dataSource
     local search = string.lower(self.searchText or "")
 
+    local function resetListPosition()
+        self.controlsList.viewOffset = 0
+        self.controlsList.targetViewOffset = 0
+        self.controlsList.selectedSectionIndex = 1
+        self.controlsList.selectedIndex = 1
+    end
+
+    local function applyControlsData(newData)
+        resetListPosition()
+        dataSource.controlsData = newData
+        self.controlsList:reloadData()
+    end
+
     if search == "" then
         if dataSource.controlsData ~= self.controlsOriginalData then
-            dataSource.controlsData = self.controlsOriginalData
-            self.controlsList:reloadData()
+            applyControlsData(self.controlsOriginalData)
         end
         return true
     end
 
     local filtered = {}
     for _, group in ipairs(self.controlsOriginalData) do
+        local groupName = string.lower(tostring(group.name or ""))
+        local groupMatches = string.find(groupName, search, 1, true) ~= nil
+
         local matchedActions = {}
         for _, action in ipairs(group) do
-            local name = string.lower(tostring(action.displayName or ""))
-            if string.find(name, search, 1, true) ~= nil then
+            if groupMatches then
                 table.insert(matchedActions, action)
+            else
+                local name = string.lower(tostring(action.displayName or ""))
+                if string.find(name, search, 1, true) ~= nil then
+                    table.insert(matchedActions, action)
+                end
             end
         end
         if #matchedActions > 0 then
@@ -294,8 +411,7 @@ function SettingsSearch:filterControlsPage(page)
         end
     end
 
-    dataSource.controlsData = filtered
-    self.controlsList:reloadData()
+    applyControlsData(filtered)
     return true
 end
 
@@ -310,15 +426,10 @@ function SettingsSearch:applyFilter()
         return
     end
 
-    local ok, err = pcall(function()
-        for _, page in ipairs(settingsFrame.subCategoryPages) do
-            if not self:filterControlsPage(page) then
-                self:filterPage(page)
-            end
+    for _, page in ipairs(settingsFrame.subCategoryPages) do
+        if not self:filterControlsPage(page) then
+            self:filterPage(page)
         end
-    end)
-    if not ok then
-        Logging.error("%s Filtern der Einstellungen fehlgeschlagen: %s", SettingsSearch.LOG_PREFIX, tostring(err))
     end
 end
 
