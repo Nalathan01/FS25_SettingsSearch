@@ -241,6 +241,7 @@ function SettingsSearch:filterPage(page)
     local search = string.lower(self.searchText or "")
     local layoutsToInvalidate = {}
     local currentHeader = nil
+    local currentHeaderMatches = false
     local headerHasVisibleRow = {}
     local unrecognizedByHeader = {}
     local generation = self.baselineGeneration
@@ -261,6 +262,11 @@ function SettingsSearch:filterPage(page)
         for _, child in pairs(container.elements) do
             if child.name == "sectionHeader" then
                 currentHeader = child
+                currentHeaderMatches = false
+                if search ~= "" then
+                    local headerText = getElementText(child)
+                    currentHeaderMatches = headerText ~= nil and string.find(string.lower(headerText), search, 1, true) ~= nil
+                end
                 if headerHasVisibleRow[child] == nil then
                     headerHasVisibleRow[child] = false
                 end
@@ -269,7 +275,7 @@ function SettingsSearch:filterPage(page)
                 local wasVisible = getBaselineVisible(child)
 
                 local matches = true
-                if search ~= "" then
+                if search ~= "" and not currentHeaderMatches then
                     local parts = {}
                     collectRowText(child, parts)
                     matches = string.find(string.lower(table.concat(parts, " ")), search, 1, true) ~= nil
@@ -390,7 +396,7 @@ function SettingsSearch:filterControlsPage(page)
     local function applyControlsData(newData)
         resetListPosition()
         dataSource.controlsData = newData
-        self.controlsList:reloadData()
+        self.controlsList:reloadData(true)
     end
 
     if search == "" then

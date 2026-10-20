@@ -11,30 +11,30 @@
     </title>
 
     <description>
-        <en><![CDATA[Search across every tab in the settings menu: Game, Graphics, Audio, Controls, Additional, Accessibility, and whatever other mods add. Jump to a tab and type, or search first and see which tab the result is hiding in. In the Controls tab you can also search for a category or mod name, for example "Camera", "AutoDrive" or simply "AD" and "CP", to see all of its key bindings at once.
+        <en><![CDATA[Search across every tab in the settings menu: Game, Graphics, Audio, Controls, Additional, Accessibility, and whatever other mods add. Jump to a tab and type, or search first and see which tab the result is hiding in. Searching for a section name like "Camera" shows the whole section. In the Controls tab this also works for mod names, for example "AutoDrive" or simply "AD" and "CP", to see all of their key bindings at once.
 
 GitHub: https://github.com/Nalathan01/FS25_SettingsSearch/issues
 Bug reports please only via GitHub or Forbidden Mods. Comments on other download sites cannot be read or answered.
 
 Changelog 1.1.0.0:
 - Controls tab: search for short forms like "AD" for AutoDrive or "CP" for Courseplay
-- Controls tab: search for the game's own categories, for example "Camera" or "Vehicle"]]></en>
-        <de><![CDATA[Sucht in allen Reitern des Einstellungsmenüs: Spiel, Grafik, Audio, Steuerung, Zusätzliche Einstellungen, Barrierefreiheit und was andere Mods sonst noch reinpacken. Einfach auf den gewünschten Reiter gehen und tippen, oder umgekehrt erst suchen und schauen, in welchem Reiter der Treffer steckt. Im Reiter Steuerung lässt sich auch nach einer Kategorie oder einem Mod-Namen suchen, zum Beispiel "Kamera", "AutoDrive" oder einfach "AD" und "CP", um alle zugehörigen Tastenbelegungen auf einmal zu sehen.
+- Searching for a section name like "Camera" now shows the whole section, in every tab]]></en>
+        <de><![CDATA[Sucht in allen Reitern des Einstellungsmenüs: Spiel, Grafik, Audio, Steuerung, Zusätzliche Einstellungen, Barrierefreiheit und was andere Mods sonst noch reinpacken. Einfach auf den gewünschten Reiter gehen und tippen, oder umgekehrt erst suchen und schauen, in welchem Reiter der Treffer steckt. Die Suche nach einem Abschnittsnamen wie "Kamera" zeigt den ganzen Abschnitt. Im Reiter Steuerung funktioniert das auch mit Mod-Namen, zum Beispiel "AutoDrive" oder einfach "AD" und "CP", um alle zugehörigen Tastenbelegungen auf einmal zu sehen.
 
 GitHub: https://github.com/Nalathan01/FS25_SettingsSearch/issues
 Fehlermeldungen bitte nur über GitHub oder Forbidden Mods. Kommentare auf anderen Download-Seiten können nicht gelesen oder beantwortet werden.
 
 Changelog 1.1.0.0:
 - Reiter Steuerung: Suche nach Kürzeln wie "AD" für AutoDrive oder "CP" für Courseplay
-- Reiter Steuerung: Suche nach den Kategorien des Spiels, zum Beispiel "Kamera" oder "Fahrzeug"]]></de>
-        <fr><![CDATA[Recherche dans tous les onglets du menu des paramètres : Jeu, Graphismes, Audio, Commandes, Paramètres supplémentaires, Accessibilité et tout ce que d'autres mods y ajoutent. Allez sur un onglet et tapez, ou cherchez d'abord et regardez dans quel onglet se cache le résultat. Dans l'onglet Commandes, vous pouvez aussi chercher une catégorie ou le nom d'un mod, par exemple "Caméra", "AutoDrive" ou simplement "AD" et "CP", pour voir toutes ses touches d'un coup.
+- Die Suche nach einem Abschnittsnamen wie "Kamera" zeigt jetzt den ganzen Abschnitt, in allen Reitern]]></de>
+        <fr><![CDATA[Recherche dans tous les onglets du menu des paramètres : Jeu, Graphismes, Audio, Commandes, Paramètres supplémentaires, Accessibilité et tout ce que d'autres mods y ajoutent. Allez sur un onglet et tapez, ou cherchez d'abord et regardez dans quel onglet se cache le résultat. Chercher le nom d'une section comme "Caméra" affiche toute la section. Dans l'onglet Commandes, cela fonctionne aussi avec les noms de mods, par exemple "AutoDrive" ou simplement "AD" et "CP", pour voir toutes leurs touches d'un coup.
 
 GitHub: https://github.com/Nalathan01/FS25_SettingsSearch/issues
 Merci de signaler les bugs uniquement via GitHub ou Forbidden Mods. Les commentaires sur les autres sites de téléchargement ne peuvent pas être lus ni traités.
 
 Changelog 1.1.0.0 :
 - Onglet Commandes : recherche par abréviation comme "AD" pour AutoDrive ou "CP" pour Courseplay
-- Onglet Commandes : recherche par catégorie du jeu, par exemple "Caméra" ou "Véhicule"]]></fr>
+- Chercher le nom d'une section comme "Caméra" affiche désormais toute la section, dans tous les onglets]]></fr>
     </description>
 
     <multiplayer supported="true" />
