@@ -361,6 +361,48 @@ local function getGroupSearchNames(group)
 end
 
 
+local function releaseListCells(list)
+    local cells = {}
+    for _, cell in pairs(list.elements) do
+        if cell.sectionIndex ~= nil then
+            table.insert(cells, cell)
+        end
+    end
+    for _, cell in ipairs(cells) do
+        list:queueReusableCell(cell)
+    end
+    list.sections = {}
+end
+
+
+function SettingsSearch:logListState(label, err)
+    local list = self.controlsList
+    Logging.info("%s %s term='%s' error=%s", SettingsSearch.LOG_PREFIX, label, tostring(self.searchText), tostring(err))
+    Logging.info("%s visible=%s size=%s/%s view=%s content=%s sections=%d cells=%d selected=%s/%s lateral=%s", SettingsSearch.LOG_PREFIX, tostring(list:getIsVisible()), tostring(list.absSize[1]), tostring(list.absSize[2]), tostring(list.viewOffset), tostring(list.contentSize), #list.sections, #list.elements, tostring(list.selectedSectionIndex), tostring(list.selectedIndex), tostring(list.numLateralItems))
+    for s, section in ipairs(list.sections) do
+        local offsets = {}
+        for i = 0, (section.numItems or 0) do
+            table.insert(offsets, tostring(section.itemOffsets[i]))
+        end
+        Logging.info("%s section=%d items=%s start=%s end=%s offsets=%s", SettingsSearch.LOG_PREFIX, s, tostring(section.numItems), tostring(section.startOffset), tostring(section.endOffset), table.concat(offsets, ","))
+    end
+end
+
+
+function SettingsSearch:reloadControlsList()
+    for attempt = 1, 2 do
+        local ok, err = pcall(function()
+            releaseListCells(self.controlsList)
+            self.controlsList:reloadData()
+        end)
+        if ok then
+            return
+        end
+        self:logListState("reload failed, attempt " .. attempt, err)
+    end
+end
+
+
 function SettingsSearch:filterControlsPage(page)
     if self.controlsList == nil then
         self.controlsSearchedPages = self.controlsSearchedPages or {}
@@ -396,7 +438,7 @@ function SettingsSearch:filterControlsPage(page)
     local function applyControlsData(newData)
         resetListPosition()
         dataSource.controlsData = newData
-        self.controlsList:reloadData(true)
+        self:reloadControlsList()
     end
 
     if search == "" then
