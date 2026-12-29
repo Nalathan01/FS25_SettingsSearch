@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8" standalone="no" ?>
-<modDesc descVersion="115">
+<modDesc descVersion="117">
     <author>Nalathan</author>
-    <version>1.1.0.1</version>
+    <version>1.1.0.2</version>
     <iconFilename>icon_SettingsSearch.dds</iconFilename>
 
     <title>
@@ -16,6 +16,9 @@
 GitHub: https://github.com/Nalathan01/FS25_SettingsSearch/issues
 Bug reports please only via GitHub or Forbidden Mods. Comments on other download sites cannot be read or answered.
 
+Changelog 1.1.0.2:
+- Controls tab: the list is now rebuilt completely while searching, to prevent errors and display glitches
+
 Changelog 1.1.0.0:
 - Controls tab: search for short forms like "AD" for AutoDrive or "CP" for Courseplay
 - Searching for a section name like "Camera" now shows the whole section, in every tab
@@ -25,6 +28,9 @@ Changelog 1.1.0.0:
 GitHub: https://github.com/Nalathan01/FS25_SettingsSearch/issues
 Fehlermeldungen bitte nur über GitHub oder Forbidden Mods. Kommentare auf anderen Download-Seiten können nicht gelesen oder beantwortet werden.
 
+Changelog 1.1.0.2:
+- Reiter Steuerung: Die Liste wird beim Suchen jetzt komplett neu aufgebaut, gegen Fehler und Anzeigeprobleme
+
 Changelog 1.1.0.0:
 - Reiter Steuerung: Suche nach Kürzeln wie "AD" für AutoDrive oder "CP" für Courseplay
 - Die Suche nach einem Abschnittsnamen wie "Kamera" zeigt jetzt den ganzen Abschnitt, in allen Reitern
@@ -33,6 +39,9 @@ Changelog 1.1.0.0:
 
 GitHub: https://github.com/Nalathan01/FS25_SettingsSearch/issues
 Merci de signaler les bugs uniquement via GitHub ou Forbidden Mods. Les commentaires sur les autres sites de téléchargement ne peuvent pas être lus ni traités.
+
+Changelog 1.1.0.2 :
+- Onglet Commandes : la liste est désormais entièrement reconstruite pendant la recherche, contre les erreurs et les problèmes d'affichage
 
 Changelog 1.1.0.0 :
 - Onglet Commandes : recherche par abréviation comme "AD" pour AutoDrive ou "CP" pour Courseplay
