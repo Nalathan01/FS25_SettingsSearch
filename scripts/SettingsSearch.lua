@@ -376,16 +376,8 @@ end
 
 
 function SettingsSearch:reloadControlsList()
-    for attempt = 1, 2 do
-        local ok, err = pcall(function()
-            releaseListCells(self.controlsList)
-            self.controlsList:reloadData()
-        end)
-        if ok then
-            return
-        end
-        Logging.error("%s controls list reload failed: %s", SettingsSearch.LOG_PREFIX, tostring(err))
-    end
+    releaseListCells(self.controlsList)
+    self.controlsList:reloadData()
 end
 
 
