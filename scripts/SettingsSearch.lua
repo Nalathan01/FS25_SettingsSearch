@@ -361,6 +361,36 @@ local function getGroupSearchNames(group)
 end
 
 
+local function guardCellPositions(mod, list)
+    if list.ssPositionGuard then
+        return
+    end
+    list.ssPositionGuard = true
+
+    local original = list.updateCellPosition
+    local logged = 0
+
+    list.updateCellPosition = function(self, cell)
+        local section = self.sections[cell.sectionIndex]
+        if section == nil or section.itemOffsets[cell.indexInSection] == nil then
+            if logged < 10 then
+                logged = logged + 1
+                Logging.info("%s skipped cell section=%s index=%s name=%s header=%s empty=%s visible=%s", SettingsSearch.LOG_PREFIX, tostring(cell.sectionIndex), tostring(cell.indexInSection), tostring(cell.reusableName), tostring(cell.isHeader), tostring(cell.isEmptyCell), tostring(self:getIsVisible()))
+                mod:logListState("skipped cell", "no offset")
+            end
+            cell.ssSkipped = true
+            cell:setVisible(false)
+            return
+        end
+        if cell.ssSkipped then
+            cell.ssSkipped = false
+            cell:setVisible(true)
+        end
+        return original(self, cell)
+    end
+end
+
+
 local function releaseListCells(list)
     local cells = {}
     for _, cell in pairs(list.elements) do
@@ -417,6 +447,7 @@ function SettingsSearch:filterControlsPage(page)
         end
 
         self.controlsList = list
+        guardCellPositions(self, list)
         self.controlsPage = page
         self.controlsOriginalData = list.dataSource.controlsData
     end
