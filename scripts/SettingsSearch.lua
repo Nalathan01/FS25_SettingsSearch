@@ -16,6 +16,11 @@ function SettingsSearch.new()
     self.controlsList = nil
     self.controlsPage = nil
     self.controlsOriginalData = nil
+    self.controlsFilteredData = nil
+    self.controlsOriginalReloadData = nil
+    self.controlsReloadHooked = false
+    self.isReloadingControls = false
+    self.cellDiagLogged = 0
     self.controlsSearchedPages = nil
 
     self.baselineGeneration = 0
@@ -361,23 +366,269 @@ local function getGroupSearchNames(group)
 end
 
 
-local function releaseListCells(list)
+local function buildTemplateSet(list)
+    local templates = {}
+    if list ~= nil and type(list.cellDatabase) == "table" then
+        for _, v in pairs(list.cellDatabase) do
+            if type(v) == "table" then
+                templates[v] = true
+            end
+        end
+    end
+    return templates
+end
+
+
+local function isManagedListCell(cell, templates)
+    if type(cell) ~= "table" then
+        return false
+    end
+    if templates ~= nil and templates[cell] then
+        return false
+    end
+    return cell.sectionIndex ~= nil
+        or cell.indexInSection ~= nil
+        or cell.isHeader == true
+        or cell.isEmptyCell == true
+        or (cell.reusableName ~= nil and cell.visible ~= false)
+end
+
+
+local function logCellDiag(mod, label, cell)
+    if mod == nil then
+        return
+    end
+    local count = mod.cellDiagLogged or 0
+    if count >= 5 then
+        return
+    end
+    mod.cellDiagLogged = count + 1
+    Logging.info(
+        "%s %s section=%s index=%s reusable=%s header=%s empty=%s visible=%s name=%s type=%s",
+        SettingsSearch.LOG_PREFIX,
+        tostring(label),
+        tostring(cell.sectionIndex),
+        tostring(cell.indexInSection),
+        tostring(cell.reusableName),
+        tostring(cell.isHeader),
+        tostring(cell.isEmptyCell),
+        tostring(cell.visible),
+        tostring(cell.name),
+        tostring(cell.typeName)
+    )
+end
+
+
+local function forceDetachCell(list, cell)
+    if list.removeElement ~= nil then
+        list:removeElement(cell)
+    end
+    if list.elements ~= nil then
+        for i = #list.elements, 1, -1 do
+            if list.elements[i] == cell then
+                table.remove(list.elements, i)
+            end
+        end
+        for k, v in pairs(list.elements) do
+            if v == cell then
+                list.elements[k] = nil
+            end
+        end
+    end
+    if cell.parent == list then
+        cell.parent = nil
+    end
+    cell.ssHidden = true
+    if cell.setVisible ~= nil then
+        cell:setVisible(false)
+    end
+    cell.sectionIndex = nil
+    cell.indexInSection = nil
+    if cell.setSelected ~= nil then
+        cell:setSelected(false)
+    end
+    if cell.setHighlighted ~= nil then
+        cell:setHighlighted(false)
+    end
+end
+
+
+local function guardCellPositions(list)
+    if list == nil or list.ssPositionGuard or list.updateCellPosition == nil then
+        return
+    end
+    list.ssPositionGuard = true
+    local original = list.updateCellPosition
+
+    list.updateCellPosition = function(self, cell)
+        local section = self.sections ~= nil and cell.sectionIndex ~= nil and self.sections[cell.sectionIndex] or nil
+        if section == nil or (cell.indexInSection ~= nil and section.itemOffsets ~= nil and section.itemOffsets[cell.indexInSection] == nil) then
+            cell.ssHidden = true
+            if cell.setVisible ~= nil then
+                cell:setVisible(false)
+            end
+            return
+        end
+        if cell.ssHidden then
+            cell.ssHidden = false
+            if cell.setVisible ~= nil then
+                cell:setVisible(true)
+            end
+        end
+        return original(self, cell)
+    end
+end
+
+
+local function releaseListCells(mod, list)
+    local templates = buildTemplateSet(list)
+    list.selectedSectionIndex = 0
+    list.selectedIndex = 0
+
+    if list.dataSource ~= nil then
+        list.dataSource.nextFocusSection = nil
+        list.dataSource.nextFocusCell = nil
+    end
+
     local cells = {}
     for _, cell in pairs(list.elements) do
-        if cell.sectionIndex ~= nil then
+        if isManagedListCell(cell, templates) then
             table.insert(cells, cell)
         end
     end
     for _, cell in ipairs(cells) do
-        list:queueReusableCell(cell)
+        if cell.getAttribute ~= nil then
+            for i = 1, 3 do
+                local btn = cell:getAttribute("actionButton" .. i)
+                if btn ~= nil and btn.getIsFocused ~= nil and btn:getIsFocused() then
+                    if FocusManager ~= nil and FocusManager.unsetFocus ~= nil then
+                        FocusManager:unsetFocus(btn)
+                    end
+                end
+            end
+        end
+        if list.dataSource ~= nil and list.dataSource.currentFocusCell == cell then
+            list.dataSource.currentFocusCell = nil
+        end
+        if cell.setSelected ~= nil then
+            cell:setSelected(false)
+        end
+        if cell.setHighlighted ~= nil then
+            cell:setHighlighted(false)
+        end
+        if list.selectedElement == cell then
+            list.selectedElement = nil
+        end
+        if SmoothListElement ~= nil and SmoothListElement.queueReusableCell ~= nil and cell.reusableName ~= nil and list.cellCache ~= nil and list.cellCache[cell.reusableName] ~= nil then
+            SmoothListElement.queueReusableCell(list, cell)
+        else
+            list:queueReusableCell(cell)
+        end
     end
+
+    local lingering = {}
+    for _, cell in pairs(list.elements) do
+        if isManagedListCell(cell, templates) then
+            table.insert(lingering, cell)
+        end
+    end
+    for _, cell in ipairs(lingering) do
+        logCellDiag(mod, "post-queue lingering cell", cell)
+        forceDetachCell(list, cell)
+    end
+
     list.sections = {}
 end
 
 
-function SettingsSearch:reloadControlsList()
-    releaseListCells(self.controlsList)
-    self.controlsList:reloadData()
+local function cleanupReloadedListCells(mod, list)
+    if list == nil or list.elements == nil then
+        return
+    end
+    local templates = buildTemplateSet(list)
+    local staleCells = {}
+    local staleSet = {}
+    local seenSlots = {}
+    local checkDuplicates = (list.numLateralItems == nil or list.numLateralItems == 1)
+
+    local function markStale(cell)
+        if not staleSet[cell] then
+            staleSet[cell] = true
+            table.insert(staleCells, cell)
+        end
+    end
+
+    for _, cell in ipairs(list.elements) do
+        if isManagedListCell(cell, templates) then
+            local sec = cell.sectionIndex ~= nil and list.sections ~= nil and list.sections[cell.sectionIndex] or nil
+            if cell.sectionIndex == nil then
+                markStale(cell)
+            elseif sec == nil or (cell.indexInSection ~= nil and sec.itemOffsets ~= nil and sec.itemOffsets[cell.indexInSection] == nil) then
+                markStale(cell)
+            elseif checkDuplicates then
+                local slotKey = tostring(cell.sectionIndex) .. ":" .. tostring(cell.indexInSection) .. ":" .. tostring(cell.isHeader == true) .. ":" .. tostring(cell.isEmptyCell == true)
+                local prevCell = seenSlots[slotKey]
+                if prevCell ~= nil and prevCell ~= cell then
+                    markStale(prevCell)
+                end
+                seenSlots[slotKey] = cell
+            end
+        end
+    end
+
+    for _, cell in ipairs(staleCells) do
+        logCellDiag(mod, "post-reload stale cell", cell)
+        forceDetachCell(list, cell)
+    end
+end
+
+
+function SettingsSearch:reloadControlsList(targetSection, targetIndex, targetOffset, targetViewOffset)
+    if self.controlsList == nil then
+        return
+    end
+    local list = self.controlsList
+    local reloadFn = self.controlsOriginalReloadData or list.reloadData
+    local sec = targetSection ~= nil and targetSection or list.selectedSectionIndex
+    local idx = targetIndex ~= nil and targetIndex or list.selectedIndex
+    local offset = targetOffset ~= nil and targetOffset or list.viewOffset
+    local target = targetViewOffset ~= nil and targetViewOffset or list.targetViewOffset
+
+    self.isReloadingControls = true
+    local ok, err = pcall(function()
+        releaseListCells(self, list)
+        list.viewOffset = offset
+        list.targetViewOffset = target
+        list.selectedSectionIndex = sec
+        list.selectedIndex = idx
+        reloadFn(list, true)
+        cleanupReloadedListCells(self, list)
+    end)
+    self.isReloadingControls = false
+    if not ok then
+        Logging.error("%s Fehler beim Aktualisieren der Steuerungsliste: %s", SettingsSearch.LOG_PREFIX, tostring(err))
+    end
+end
+
+
+function SettingsSearch:installControlsReloadHook(list)
+    if self.controlsReloadHooked or list == nil or list.reloadData == nil then
+        return
+    end
+    self.controlsReloadHooked = true
+    local mod = self
+    local originalReloadData = list.reloadData
+    self.controlsOriginalReloadData = originalReloadData
+
+    list.reloadData = function(lst, ...)
+        if mod.isReloadingControls then
+            return originalReloadData(lst, ...)
+        end
+        if lst.dataSource ~= nil and lst.dataSource.controlsData ~= nil and lst.dataSource.controlsData ~= mod.controlsFilteredData then
+            mod.controlsOriginalData = lst.dataSource.controlsData
+        end
+        return originalReloadData(lst, ...)
+    end
 end
 
 
@@ -397,6 +648,8 @@ function SettingsSearch:filterControlsPage(page)
         self.controlsList = list
         self.controlsPage = page
         self.controlsOriginalData = list.dataSource.controlsData
+        self:installControlsReloadHook(list)
+        guardCellPositions(list)
     end
 
     if page ~= self.controlsPage then
@@ -404,24 +657,29 @@ function SettingsSearch:filterControlsPage(page)
     end
 
     local dataSource = self.controlsList.dataSource
-    local search = string.lower(self.searchText or "")
-
-    local function resetListPosition()
-        self.controlsList.viewOffset = 0
-        self.controlsList.targetViewOffset = 0
-        self.controlsList.selectedSectionIndex = 1
-        self.controlsList.selectedIndex = 1
+    if dataSource == nil then
+        return true
+    end
+    if dataSource.controlsData ~= nil and dataSource.controlsData ~= self.controlsFilteredData then
+        self.controlsOriginalData = dataSource.controlsData
+    end
+    if self.controlsOriginalData == nil then
+        return true
     end
 
-    local function applyControlsData(newData)
-        resetListPosition()
+    local search = string.lower(self.searchText or "")
+
+    local function applyControlsData(newData, isFiltered)
+        self.controlsFilteredData = isFiltered and newData or nil
         dataSource.controlsData = newData
-        self:reloadControlsList()
+        self:reloadControlsList(1, 1, 0, 0)
     end
 
     if search == "" then
         if dataSource.controlsData ~= self.controlsOriginalData then
-            applyControlsData(self.controlsOriginalData)
+            applyControlsData(self.controlsOriginalData, false)
+        else
+            self.controlsFilteredData = nil
         end
         return true
     end
@@ -448,7 +706,7 @@ function SettingsSearch:filterControlsPage(page)
         end
     end
 
-    applyControlsData(filtered)
+    applyControlsData(filtered, true)
     return true
 end
 
