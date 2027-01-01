@@ -20,6 +20,8 @@ function SettingsSearch.new()
     self.controlsOriginalReloadData = nil
     self.controlsReloadHooked = false
     self.isReloadingControls = false
+    self.isSyncingSearchText = false
+    self.controlsShapeLogged = false
     self.cellDiagLogged = 0
     self.controlsSearchedPages = nil
 
@@ -53,6 +55,12 @@ function SettingsSearch:install()
         end)
     end
 
+    if InGameMenu ~= nil and InGameMenu.onClose ~= nil then
+        InGameMenu.onClose = Utils.appendedFunction(InGameMenu.onClose, function()
+            self:clearSearch()
+        end)
+    end
+
     self.installed = true
 end
 
@@ -62,7 +70,9 @@ function SettingsSearch:onSettingsFrameOpen(settingsFrame)
         return
     end
 
-    self.baselineGeneration = self.baselineGeneration + 1
+    if self.searchText == "" then
+        self.baselineGeneration = self.baselineGeneration + 1
+    end
 
     if self.searchBar == nil then
         self:createSearchBar(settingsFrame)
@@ -72,12 +82,27 @@ function SettingsSearch:onSettingsFrameOpen(settingsFrame)
         self:installEscOverride(self.searchBar)
     end
 
-    self:clearSearch()
+    if self.searchText ~= "" then
+        if self.searchBar ~= nil then
+            self.isSyncingSearchText = true
+            self.searchBar:setSearchText(self.searchText)
+            self.isSyncingSearchText = false
+        end
+        self:applyFilter(true)
+    else
+        self:applyFilter(false)
+    end
 end
 
 
 function SettingsSearch:onSettingsFrameClose(settingsFrame)
     if g_inGameMenu == nil or g_inGameMenu.pageSettings ~= settingsFrame then
+        return
+    end
+
+    local dialogOpen = g_gui ~= nil and g_gui.getIsDialogVisible ~= nil and g_gui:getIsDialogVisible()
+    local menuOpen = g_inGameMenu ~= nil and g_inGameMenu.isOpen
+    if dialogOpen or menuOpen then
         return
     end
 
@@ -179,17 +204,22 @@ end
 
 
 function SettingsSearch:onSearchTextChanged(text)
+    if self.isSyncingSearchText then
+        return
+    end
     self.searchText = tostring(text or "")
-    self:applyFilter()
+    self:applyFilter(false)
 end
 
 
 function SettingsSearch:clearSearch()
     self.searchText = ""
     if self.searchBar ~= nil then
+        self.isSyncingSearchText = true
         self.searchBar:setSearchText("")
+        self.isSyncingSearchText = false
     end
-    self:applyFilter()
+    self:applyFilter(false)
 end
 
 
@@ -583,6 +613,348 @@ local function cleanupReloadedListCells(mod, list)
 end
 
 
+local KEY_ALIASES = {
+    lctrl = { "ctrl", "strg", "control", "lctrl", "lstrg" },
+    rctrl = { "ctrl", "strg", "control", "rctrl", "rstrg" },
+    ctrl = { "ctrl", "strg", "control" },
+    strg = { "ctrl", "strg", "control" },
+    lshift = { "shift", "umschalt", "lshift" },
+    rshift = { "shift", "umschalt", "rshift" },
+    shift = { "shift", "umschalt" },
+    umschalt = { "shift", "umschalt" },
+    lalt = { "alt", "lalt" },
+    ralt = { "alt", "ralt", "altgr" },
+    alt = { "alt" },
+    space = { "space", "leertaste" },
+    ["return"] = { "enter", "return" },
+    kp_enter = { "enter", "return", "numenter", "kpenter" },
+    delete = { "del", "delete", "entf" },
+    backspace = { "backspace", "ruecktaste", "back" },
+    escape = { "esc", "escape" },
+    insert = { "ins", "insert", "einfg" },
+    home = { "home", "pos1" },
+    ["end"] = { "end", "ende" },
+    pageup = { "pgup", "pageup", "bildauf" },
+    pagedown = { "pgdn", "pagedown", "bildab" },
+    print = { "print", "printscreen", "druck" },
+    mouse_button_left = { "lmb", "mouse1", "leftmouse", "mouseleft", "mauslinks", "mouse", "maus" },
+    mouse_button_right = { "rmb", "mouse2", "rightmouse", "mouseright", "mausrechts", "mouse", "maus" },
+    mouse_button_middle = { "mmb", "mouse3", "middlemouse", "mausmitte", "mouse", "maus" },
+    mouse_button_4 = { "mouse4", "mb4", "mouse", "maus" },
+    mouse_button_5 = { "mouse5", "mb5", "mouse", "maus" },
+    mouse_button_wheel_up = { "wheelup", "scrollup", "mausrad", "mouse", "maus" },
+    mouse_button_wheel_down = { "wheeldown", "scrolldown", "mausrad", "mouse", "maus" },
+    kp_0 = { "num0", "kp0" },
+    kp_1 = { "num1", "kp1" },
+    kp_2 = { "num2", "kp2" },
+    kp_3 = { "num3", "kp3" },
+    kp_4 = { "num4", "kp4" },
+    kp_5 = { "num5", "kp5" },
+    kp_6 = { "num6", "kp6" },
+    kp_7 = { "num7", "kp7" },
+    kp_8 = { "num8", "kp8" },
+    kp_9 = { "num9", "kp9" },
+    kp_plus = { "numplus", "kpplus", "plus" },
+    kp_minus = { "numminus", "kpminus", "minus" },
+    kp_multiply = { "nummul", "kpmultiply", "mul" },
+    kp_divide = { "numdiv", "kpdivide", "div" },
+    kp_period = { "numdot", "kpperiod" }
+}
+
+local KNOWN_SINGLE_KEY_TOKENS = {
+    f1 = true, f2 = true, f3 = true, f4 = true, f5 = true, f6 = true,
+    f7 = true, f8 = true, f9 = true, f10 = true, f11 = true, f12 = true,
+    ctrl = true, lctrl = true, rctrl = true, strg = true, control = true,
+    shift = true, lshift = true, rshift = true, umschalt = true,
+    alt = true, lalt = true, ralt = true, altgr = true,
+    tab = true, space = true, leertaste = true, enter = true, ["return"] = true,
+    esc = true, escape = true, backspace = true, ruecktaste = true,
+    del = true, delete = true, entf = true, ins = true, insert = true, einfg = true,
+    home = true, pos1 = true, ende = true, pgup = true, pageup = true, bildauf = true,
+    pgdn = true, pagedown = true, bildab = true,
+    print = true, printscreen = true, druck = true,
+    lmb = true, rmb = true, mmb = true, mouse = true, maus = true,
+    mouse1 = true, mouse2 = true, mouse3 = true, mouse4 = true, mouse5 = true,
+    wheelup = true, wheeldown = true, scrollup = true, scrolldown = true, mausrad = true,
+    num0 = true, num1 = true, num2 = true, num3 = true, num4 = true,
+    num5 = true, num6 = true, num7 = true, num8 = true, num9 = true,
+    kp0 = true, kp1 = true, kp2 = true, kp3 = true, kp4 = true,
+    kp5 = true, kp6 = true, kp7 = true, kp8 = true, kp9 = true,
+    pause = true, capslock = true
+}
+
+
+local function trimString(s)
+    return (string.gsub(tostring(s or ""), "^%s*(.-)%s*$", "%1"))
+end
+
+
+local function normalizeKeyName(raw)
+    local s = string.lower(trimString(raw))
+    if s == "" then
+        return ""
+    end
+    s = string.gsub(s, "^input_key_", "")
+    s = string.gsub(s, "^key_", "")
+    s = string.gsub(s, "^axis_", "")
+    return s
+end
+
+
+local function addKeyAliases(aliasSet, raw)
+    local norm = normalizeKeyName(raw)
+    if norm == "" then
+        return
+    end
+    aliasSet[norm] = true
+    local compact = string.gsub(norm, "_", "")
+    if compact ~= norm then
+        aliasSet[compact] = true
+    end
+    local aliases = KEY_ALIASES[norm]
+    if aliases ~= nil then
+        for _, a in ipairs(aliases) do
+            aliasSet[a] = true
+        end
+    end
+end
+
+
+local function addTextAliases(aliasSet, text)
+    local lower = string.lower(trimString(text))
+    if lower == "" then
+        return
+    end
+    for tok in string.gmatch(lower, "[^%+%-%s/]+") do
+        if tok ~= "" then
+            aliasSet[tok] = true
+            local aliases = KEY_ALIASES[tok]
+            if aliases ~= nil then
+                for _, a in ipairs(aliases) do
+                    aliasSet[a] = true
+                end
+            end
+        end
+    end
+end
+
+
+local function parseKeyQuery(search)
+    local q = trimString(string.lower(search or ""))
+    if q == "" then
+        return nil
+    end
+
+    local explicit = false
+    local prefixed = string.match(q, "^key:%s*(.+)$") or string.match(q, "^bind:%s*(.+)$")
+    if prefixed ~= nil then
+        explicit = true
+        q = trimString(prefixed)
+    end
+    if q == "" then
+        return nil
+    end
+
+    local tokens = {}
+    for tok in string.gmatch(q, "[^%+%-%s/]+") do
+        if tok ~= "" then
+            table.insert(tokens, tok)
+        end
+    end
+    if #tokens == 0 then
+        return nil
+    end
+    if #tokens == 1 and not explicit and not KNOWN_SINGLE_KEY_TOKENS[tokens[1]] then
+        return nil
+    end
+
+    return { tokens = tokens, explicit = explicit }
+end
+
+
+local function collectBindingTable(tbl, entries, seen, depth)
+    if type(tbl) ~= "table" or depth > 4 or seen[tbl] then
+        return
+    end
+    seen[tbl] = true
+
+    if tbl.axisNames ~= nil and type(tbl.axisNames) == "table" and #tbl.axisNames > 0 then
+        local aliasSet = {}
+        local parts = {}
+        for _, axis in ipairs(tbl.axisNames) do
+            addKeyAliases(aliasSet, axis)
+            table.insert(parts, normalizeKeyName(axis))
+        end
+        local displayText = table.concat(parts, " ")
+        table.insert(entries, { aliases = aliasSet, text = displayText })
+        return
+    end
+
+    if type(tbl.axisName) == "string" and tbl.axisName ~= "" then
+        local aliasSet = {}
+        addKeyAliases(aliasSet, tbl.axisName)
+        table.insert(entries, { aliases = aliasSet, text = normalizeKeyName(tbl.axisName) })
+        return
+    end
+
+    for _, v in pairs(tbl) do
+        if type(v) == "table" then
+            collectBindingTable(v, entries, seen, depth + 1)
+        end
+    end
+end
+
+
+local function addStringFieldEntry(entries, val)
+    if type(val) ~= "string" then
+        return
+    end
+    local lower = string.lower(trimString(val))
+    if lower == "" then
+        return
+    end
+    local aliasSet = {}
+    addTextAliases(aliasSet, lower)
+    table.insert(entries, { aliases = aliasSet, text = lower })
+end
+
+
+local function extractActionBindings(action)
+    local entries = {}
+    if type(action) ~= "table" then
+        return entries
+    end
+
+    if type(action.columnBindings) == "table" or type(action.columnTexts) == "table" then
+        local columns = {}
+        if type(action.columnBindings) == "table" then
+            for col in pairs(action.columnBindings) do
+                columns[col] = true
+            end
+        end
+        if type(action.columnTexts) == "table" then
+            for col in pairs(action.columnTexts) do
+                columns[col] = true
+            end
+        end
+
+        for col in pairs(columns) do
+            local aliasSet = {}
+            local parts = {}
+            local binding = type(action.columnBindings) == "table" and action.columnBindings[col] or nil
+            if type(binding) == "table" then
+                if type(binding.axisNames) == "table" then
+                    for _, axis in ipairs(binding.axisNames) do
+                        addKeyAliases(aliasSet, axis)
+                        table.insert(parts, normalizeKeyName(axis))
+                    end
+                elseif type(binding.axisName) == "string" and binding.axisName ~= "" then
+                    addKeyAliases(aliasSet, binding.axisName)
+                    table.insert(parts, normalizeKeyName(binding.axisName))
+                end
+            end
+            local colText = type(action.columnTexts) == "table" and action.columnTexts[col] or nil
+            if type(colText) == "string" then
+                local trimmed = trimString(colText)
+                if trimmed ~= "" then
+                    addTextAliases(aliasSet, trimmed)
+                    table.insert(parts, string.lower(trimmed))
+                end
+            end
+            if #parts > 0 then
+                table.insert(entries, { aliases = aliasSet, text = table.concat(parts, " ") })
+            end
+        end
+
+        return entries
+    end
+
+    local seen = {}
+    if action.bindings ~= nil then
+        collectBindingTable(action.bindings, entries, seen, 0)
+    end
+    if type(action.action) == "table" and action.action.bindings ~= nil then
+        collectBindingTable(action.action.bindings, entries, seen, 0)
+    end
+
+    for _, field in ipairs({ "column1", "column2", "primary", "secondary", "displayString", "inputText", "bindingText", "keyNames", "mouse", "gamepad" }) do
+        addStringFieldEntry(entries, action[field])
+    end
+
+    if #entries == 0 and g_inputBinding ~= nil then
+        local actionName = action.name or action.actionName or (type(action.action) == "table" and action.action.name)
+        if type(actionName) == "string" and actionName ~= "" and g_inputBinding.nameActions ~= nil then
+            local ok, inputAction = pcall(function()
+                return g_inputBinding.nameActions[actionName]
+            end)
+            if ok and type(inputAction) == "table" and inputAction.bindings ~= nil then
+                collectBindingTable(inputAction.bindings, entries, seen, 0)
+            end
+        end
+    end
+
+    return entries
+end
+
+
+local function textContainsToken(text, tok)
+    if text == nil or text == "" then
+        return false
+    end
+    if string.len(tok) <= 1 then
+        local escaped = string.gsub(tok, "([%(%)%.%%%+%-%*%?%[%]%^%$])", "%%%1")
+        return string.find(text, "^" .. escaped .. "[^%w]") ~= nil
+            or string.find(text, "[^%w]" .. escaped .. "$") ~= nil
+            or string.find(text, "[^%w]" .. escaped .. "[^%w]") ~= nil
+            or text == tok
+    end
+    return string.find(text, tok, 1, true) ~= nil
+end
+
+
+local function actionMatchesKeybind(action, keyQuery)
+    if keyQuery == nil then
+        return false
+    end
+    local entries = extractActionBindings(action)
+    for _, entry in ipairs(entries) do
+        local allMatched = true
+        for _, tok in ipairs(keyQuery.tokens) do
+            if not entry.aliases[tok] and not textContainsToken(entry.text, tok) then
+                allMatched = false
+                break
+            end
+        end
+        if allMatched then
+            return true
+        end
+    end
+    return false
+end
+
+
+local function logActionShapeOnce(self, data)
+    if self.controlsShapeLogged or type(data) ~= "table" then
+        return
+    end
+    local firstGroup = data[1]
+    if type(firstGroup) ~= "table" then
+        return
+    end
+    local firstAction = firstGroup[1]
+    if type(firstAction) ~= "table" then
+        return
+    end
+    self.controlsShapeLogged = true
+    local keys = {}
+    for k, v in pairs(firstAction) do
+        table.insert(keys, tostring(k) .. ":" .. type(v))
+    end
+    table.sort(keys)
+    Logging.info("%s Controls action shape (no bindings extracted): %s", SettingsSearch.LOG_PREFIX, table.concat(keys, ", "))
+end
+
+
 function SettingsSearch:reloadControlsList(targetSection, targetIndex, targetOffset, targetViewOffset)
     if self.controlsList == nil then
         return
@@ -627,12 +999,16 @@ function SettingsSearch:installControlsReloadHook(list)
         if lst.dataSource ~= nil and lst.dataSource.controlsData ~= nil and lst.dataSource.controlsData ~= mod.controlsFilteredData then
             mod.controlsOriginalData = lst.dataSource.controlsData
         end
+        if mod.searchText ~= "" and mod.controlsPage ~= nil then
+            mod:filterControlsPage(mod.controlsPage, true)
+            return
+        end
         return originalReloadData(lst, ...)
     end
 end
 
 
-function SettingsSearch:filterControlsPage(page)
+function SettingsSearch:filterControlsPage(page, preservePosition)
     if self.controlsList == nil then
         self.controlsSearchedPages = self.controlsSearchedPages or {}
         if self.controlsSearchedPages[page] then
@@ -670,9 +1046,29 @@ function SettingsSearch:filterControlsPage(page)
     local search = string.lower(self.searchText or "")
 
     local function applyControlsData(newData, isFiltered)
+        local prevSection = self.controlsList.selectedSectionIndex or 1
+        local prevIndex = self.controlsList.selectedIndex or 1
+        local prevOffset = self.controlsList.viewOffset or 0
+        local prevTarget = self.controlsList.targetViewOffset or 0
+
+        local targetSection = 1
+        local targetIndex = 1
+        local targetOffset = 0
+        local targetViewOffset = 0
+
+        if preservePosition and #newData > 0 then
+            local sec = math.min(math.max(prevSection, 1), #newData)
+            local secData = newData[sec]
+            local maxIdx = type(secData) == "table" and math.max(#secData, 1) or 1
+            targetSection = sec
+            targetIndex = math.min(math.max(prevIndex, 1), maxIdx)
+            targetOffset = prevOffset
+            targetViewOffset = prevTarget
+        end
+
         self.controlsFilteredData = isFiltered and newData or nil
         dataSource.controlsData = newData
-        self:reloadControlsList(1, 1, 0, 0)
+        self:reloadControlsList(targetSection, targetIndex, targetOffset, targetViewOffset)
     end
 
     if search == "" then
@@ -684,6 +1080,8 @@ function SettingsSearch:filterControlsPage(page)
         return true
     end
 
+    local keyQuery = parseKeyQuery(search)
+    local anyBindingsSeen = false
     local filtered = {}
     for _, group in ipairs(self.controlsOriginalData) do
         local groupName, groupAcronym = getGroupSearchNames(group)
@@ -691,11 +1089,14 @@ function SettingsSearch:filterControlsPage(page)
 
         local matchedActions = {}
         for _, action in ipairs(group) do
+            if keyQuery ~= nil and not anyBindingsSeen and #extractActionBindings(action) > 0 then
+                anyBindingsSeen = true
+            end
             if groupMatches then
                 table.insert(matchedActions, action)
             else
                 local name = string.lower(tostring(action.displayName or ""))
-                if string.find(name, search, 1, true) ~= nil then
+                if string.find(name, search, 1, true) ~= nil or actionMatchesKeybind(action, keyQuery) then
                     table.insert(matchedActions, action)
                 end
             end
@@ -706,12 +1107,16 @@ function SettingsSearch:filterControlsPage(page)
         end
     end
 
+    if keyQuery ~= nil and not anyBindingsSeen then
+        logActionShapeOnce(self, self.controlsOriginalData)
+    end
+
     applyControlsData(filtered, true)
     return true
 end
 
 
-function SettingsSearch:applyFilter()
+function SettingsSearch:applyFilter(preservePosition)
     if g_inGameMenu == nil or g_inGameMenu.pageSettings == nil then
         return
     end
@@ -722,7 +1127,7 @@ function SettingsSearch:applyFilter()
     end
 
     for _, page in ipairs(settingsFrame.subCategoryPages) do
-        if not self:filterControlsPage(page) then
+        if not self:filterControlsPage(page, preservePosition) then
             self:filterPage(page)
         end
     end
