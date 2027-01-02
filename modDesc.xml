@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8" standalone="no" ?>
 <modDesc descVersion="117">
     <author>Nalathan</author>
-    <version>1.1.0.2</version>
+    <version>1.1.0.4</version>
     <iconFilename>icon_SettingsSearch.dds</iconFilename>
 
     <title>
@@ -16,6 +16,11 @@
 GitHub: https://github.com/Nalathan01/FS25_SettingsSearch/issues
 Bug reports please only via GitHub or Forbidden Mods. Comments on other download sites cannot be read or answered.
 
+Changelog 1.1.0.4:
+- Controls tab: search by key, for example "ctrl+z" or "f12"
+- Controls tab: the search stays active after changing or deleting a binding, and old bindings are no longer shown
+- Controls tab: fixed a Lua error while typing in the search
+
 Changelog 1.1.0.2:
 - Controls tab: the list is now rebuilt completely while searching, to prevent errors and display glitches
 
@@ -28,6 +33,11 @@ Changelog 1.1.0.0:
 GitHub: https://github.com/Nalathan01/FS25_SettingsSearch/issues
 Fehlermeldungen bitte nur über GitHub oder Forbidden Mods. Kommentare auf anderen Download-Seiten können nicht gelesen oder beantwortet werden.
 
+Changelog 1.1.0.4:
+- Reiter Steuerung: Suche nach Tasten, zum Beispiel "strg+z" oder "f12"
+- Reiter Steuerung: Die Suche bleibt nach dem Ändern oder Löschen einer Belegung stehen, und alte Belegungen werden nicht mehr angezeigt
+- Reiter Steuerung: LUA-Fehler beim Tippen in der Suche behoben
+
 Changelog 1.1.0.2:
 - Reiter Steuerung: Die Liste wird beim Suchen jetzt komplett neu aufgebaut, gegen Fehler und Anzeigeprobleme
 
@@ -39,6 +49,11 @@ Changelog 1.1.0.0:
 
 GitHub: https://github.com/Nalathan01/FS25_SettingsSearch/issues
 Merci de signaler les bugs uniquement via GitHub ou Forbidden Mods. Les commentaires sur les autres sites de téléchargement ne peuvent pas être lus ni traités.
+
+Changelog 1.1.0.4 :
+- Onglet Commandes : recherche par touche, par exemple "ctrl+z" ou "f12"
+- Onglet Commandes : la recherche reste active après la modification ou la suppression d'une touche, et les anciennes touches ne sont plus affichées
+- Onglet Commandes : erreur Lua corrigée lors de la saisie dans la recherche
 
 Changelog 1.1.0.2 :
 - Onglet Commandes : la liste est désormais entièrement reconstruite pendant la recherche, contre les erreurs et les problèmes d'affichage

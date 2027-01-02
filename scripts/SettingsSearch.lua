@@ -48,7 +48,44 @@ function SettingsSearch:install()
         end)
     end
 
+    if InGameMenuSettingsFrame.assignDeviceTableData ~= nil then
+        InGameMenuSettingsFrame.assignDeviceTableData = Utils.overwrittenFunction(InGameMenuSettingsFrame.assignDeviceTableData, function(settingsFrame, superFunc, ...)
+            local position = self:getListPosition()
+            superFunc(settingsFrame, ...)
+            self:onControlsDataAssigned(settingsFrame, position)
+        end)
+    end
+
     self.installed = true
+end
+
+
+function SettingsSearch:getListPosition()
+    local list = self.controlsList
+    if list == nil then
+        return nil
+    end
+    return {
+        offset = list.viewOffset,
+        section = list.selectedSectionIndex,
+        index = list.selectedIndex
+    }
+end
+
+
+function SettingsSearch:onControlsDataAssigned(settingsFrame, position)
+    local list = self.controlsList
+    if list == nil or list.dataSource ~= settingsFrame then
+        return
+    end
+
+    self.controlsOriginalData = settingsFrame.controlsData
+
+    if self.searchText ~= "" then
+        self.restorePosition = position
+        self:filterControlsPage(self.controlsPage)
+        self.restorePosition = nil
+    end
 end
 
 
@@ -361,7 +398,131 @@ local function getGroupSearchNames(group)
 end
 
 
+local MODIFIERS = { ctrl = true, shift = true, alt = true }
+
+local KEY_ALIASES = {
+    strg = "ctrl", control = "ctrl", steuerung = "ctrl", lctrl = "ctrl", rctrl = "ctrl",
+    umschalt = "shift", maj = "shift", lshift = "shift", rshift = "shift",
+    altgr = "alt", lalt = "alt", ralt = "alt",
+    leertaste = "space", leer = "space", espace = "space",
+    enter = "return", eingabe = "return",
+    entf = "delete", del = "delete", einfg = "insert", ins = "insert",
+    pos1 = "home", ende = "end",
+    bildauf = "pageup", bildab = "pagedown",
+    escape = "esc"
+}
+
+
+local function normalizeKey(name)
+    name = string.gsub(string.lower(name), "%s", "")
+    return KEY_ALIASES[name] or name
+end
+
+
+local function getKeyQuery(search)
+    local tokens = {}
+    for part in string.gmatch(search, "[^%+%-]+") do
+        local token = normalizeKey(part)
+        if token ~= "" then
+            table.insert(tokens, token)
+        end
+    end
+    if #tokens == 0 then
+        return nil
+    end
+    if MODIFIERS[tokens[1]] or (#tokens == 1 and string.match(tokens[1], "^f%d%d?$") ~= nil) then
+        return tokens
+    end
+    return nil
+end
+
+
+local function bindingHasKeys(binding, text, tokens)
+    local keys = {}
+    local hasText = text ~= nil and text ~= ""
+    if hasText then
+        for part in string.gmatch(tostring(text), "[^%+]+") do
+            keys[normalizeKey(part)] = true
+        end
+    end
+    for _, axisName in pairs(binding.axisNames or {}) do
+        local name = string.match(tostring(axisName), "^KEY_(.+)$")
+        if name ~= nil and (not hasText or string.len(name) > 1) then
+            keys[normalizeKey(name)] = true
+        end
+    end
+    for _, token in ipairs(tokens) do
+        if not keys[token] then
+            return false
+        end
+    end
+    return true
+end
+
+
+local function actionMatchesKeys(action, search, tokens)
+    for _, text in pairs(action.columnTexts or {}) do
+        if string.lower(tostring(text)) == search then
+            return true
+        end
+    end
+    if tokens ~= nil then
+        local texts = action.columnTexts or {}
+        for column, binding in pairs(action.columnBindings or {}) do
+            if bindingHasKeys(binding, texts[column], tokens) then
+                return true
+            end
+        end
+    end
+    return false
+end
+
+
+local function guardCellPositions(list)
+    if list.ssPositionGuard then
+        return
+    end
+    list.ssPositionGuard = true
+
+    local original = list.updateCellPosition
+
+    list.updateCellPosition = function(self, cell)
+        local section = self.sections[cell.sectionIndex]
+        if section == nil or section.itemOffsets[cell.indexInSection] == nil then
+            cell.ssSkipped = true
+            cell:setVisible(false)
+            return
+        end
+        if cell.ssSkipped then
+            cell.ssSkipped = false
+            cell:setVisible(true)
+        end
+        return original(self, cell)
+    end
+end
+
+
+local function clearCellFocus(list, cell)
+    if cell.getAttribute ~= nil then
+        for i = 1, 3 do
+            local button = cell:getAttribute("actionButton" .. i)
+            if button ~= nil and button.getIsFocused ~= nil and button:getIsFocused() then
+                FocusManager:unsetFocus(button)
+            end
+        end
+    end
+    if list.dataSource ~= nil and list.dataSource.currentFocusCell == cell then
+        list.dataSource.currentFocusCell = nil
+    end
+end
+
+
 local function releaseListCells(list)
+    if list.dataSource ~= nil then
+        list.dataSource.nextFocusSection = nil
+        list.dataSource.nextFocusCell = nil
+    end
+
     local cells = {}
     for _, cell in pairs(list.elements) do
         if cell.sectionIndex ~= nil then
@@ -369,8 +530,10 @@ local function releaseListCells(list)
         end
     end
     for _, cell in ipairs(cells) do
-        list:queueReusableCell(cell)
+        clearCellFocus(list, cell)
+        SmoothListElement.queueReusableCell(list, cell)
     end
+
     list.sections = {}
 end
 
@@ -395,6 +558,7 @@ function SettingsSearch:filterControlsPage(page)
         end
 
         self.controlsList = list
+        guardCellPositions(list)
         self.controlsPage = page
         self.controlsOriginalData = list.dataSource.controlsData
     end
@@ -414,9 +578,22 @@ function SettingsSearch:filterControlsPage(page)
     end
 
     local function applyControlsData(newData)
+        local position = self.restorePosition
         resetListPosition()
+        if position ~= nil then
+            local group = newData[position.section]
+            if group ~= nil and group[position.index] ~= nil then
+                self.controlsList.selectedSectionIndex = position.section
+                self.controlsList.selectedIndex = position.index
+            end
+        end
         dataSource.controlsData = newData
         self:reloadControlsList()
+        if position ~= nil then
+            local list = self.controlsList
+            local maxOffset = list.contentSize - list.absSize[list.lengthAxis]
+            list:scrollTo(math.max(math.min(position.offset, maxOffset), 0))
+        end
     end
 
     if search == "" then
@@ -426,6 +603,7 @@ function SettingsSearch:filterControlsPage(page)
         return true
     end
 
+    local keyQuery = getKeyQuery(search)
     local filtered = {}
     for _, group in ipairs(self.controlsOriginalData) do
         local groupName, groupAcronym = getGroupSearchNames(group)
@@ -438,6 +616,8 @@ function SettingsSearch:filterControlsPage(page)
             else
                 local name = string.lower(tostring(action.displayName or ""))
                 if string.find(name, search, 1, true) ~= nil then
+                    table.insert(matchedActions, action)
+                elseif actionMatchesKeys(action, search, keyQuery) then
                     table.insert(matchedActions, action)
                 end
             end
